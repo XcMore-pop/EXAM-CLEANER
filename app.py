@@ -18,6 +18,11 @@ def inpaint_image(image_bytes: bytes, mask_bytes: bytes) -> bytes:
     arr = cv2.cvtColor(np.array(image), cv2.COLOR_RGB2BGR)
     m = np.array(mask)
     _, m = cv2.threshold(m, 20, 255, cv2.THRESH_BINARY)
+    selected_ratio = float(np.count_nonzero(m)) / float(m.size)
+    if selected_ratio == 0:
+        raise ValueError("ยังไม่ได้เลือกพื้นที่บนตัวอย่าง กรุณาระบายเฉพาะบริเวณที่ต้องการแก้ไข")
+    if selected_ratio > 0.75:
+        raise ValueError("พื้นที่ที่เลือกครอบคลุมเกิน 75% ของหน้า กรุณาล้างพื้นที่แล้วเลือกเฉพาะจุดที่ต้องการ")
     # Inpainting fills only the user-marked region; radius is tuned for document scans.
     result = cv2.inpaint(arr, m, 5, cv2.INPAINT_TELEA)
     out = cv2.cvtColor(result, cv2.COLOR_BGR2RGB)

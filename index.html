@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EXAM CLEANER V2.1</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#090c12;color:#edf2fb;font:15px system-ui,sans-serif}
+.wrap{max-width:1100px;margin:auto;padding:22px}.head{display:flex;justify-content:space-between;align-items:center;margin-bottom:35px}
+.brand{font-weight:900;letter-spacing:2px}.pill{color:#65d9a8;border:1px solid #285d49;padding:5px 10px;border-radius:30px;font-size:12px}
+.hero h1{font-size:clamp(30px,5vw,48px);margin:8px 0}.muted{color:#9aa8bc}
+.grid{display:grid;grid-template-columns:330px 1fr;gap:16px}.card{background:#121925;border:1px solid #293548;border-radius:16px;padding:18px}
+.drop{border:1px dashed #596b89;background:#0b111b;border-radius:13px;padding:24px;text-align:center;cursor:pointer}
+.btn{background:#91aaff;color:#07101e;border:0;border-radius:10px;padding:11px 14px;font-weight:800;cursor:pointer}
+.btn:disabled{opacity:.35}.btn.alt{background:#263246;color:#eaf0fc}.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.stage{min-height:380px;background:#070a10;border:1px solid #2a3547;border-radius:12px;display:grid;place-items:center;overflow:auto;position:relative;padding:8px}
+.stage canvas{display:block;max-width:100%;max-height:720px;touch-action:none}
+.files{margin-top:12px;display:grid;gap:7px}.f{padding:9px;background:#0b111a;border:1px solid #263246;border-radius:9px;font-size:13px;overflow-wrap:anywhere}
+.notice{font-size:12px;color:#c5d1e5;background:#182235;border:1px solid #30425e;padding:12px;border-radius:10px;margin-top:14px}
+.status{font-size:12px;color:#aab8cd;margin-top:10px;min-height:20px}label{display:flex;gap:8px;align-items:flex-start;font-size:12px;color:#c0cadd;margin-top:13px}
+input[type=checkbox]{margin-top:3px}.pager{display:flex;align-items:center;justify-content:center;gap:12px;margin:10px 0}
+@media(max-width:780px){.grid{grid-template-columns:1fr}.wrap{padding:14px}}
+</style>
+</head>
+<body><div class="wrap">
+<header class="head"><div class="brand">✦ EXAM CLEANER <div class="muted" style="font-size:10px;font-weight:500">DOCUMENT WORKSPACE / V2.1</div></div><span class="pill">PDF PREVIEW ENABLED</span></header>
+<section class="hero"><div class="muted">SMART DOCUMENT EDITOR</div><h1>Repair your documents.</h1>
+<p class="muted">เลือกบริเวณที่คุณเป็นเจ้าของหรือได้รับอนุญาตให้แก้ไข ระบบจะแสดงตัวอย่าง PDF และรูปภาพก่อนประมวลผล</p></section>
+<div class="grid">
+<aside class="card"><h3>01 / Upload files</h3>
+<div class="drop" id="drop">⇧<br><b>เลือก PDF หรือรูปภาพ</b><div class="muted">PDF · PNG · JPG · เลือกได้หลายไฟล์</div><input id="files" type="file" accept=".pdf,image/png,image/jpeg" multiple hidden></div>
+<div class="files" id="list"></div>
+<div class="notice">สำหรับ PDF ระบบจะแสดงตัวอย่างทีละหน้า คุณสามารถเปลี่ยนหน้าเพื่อตรวจดูได้ พื้นที่ที่ระบายจะถูกใช้กับทุกหน้าในตำแหน่งสัมพัทธ์เดียวกัน โปรดตรวจสอบว่าลายน้ำอยู่ตำแหน่งเดียวกันทุกหน้า</div>
+<label><input id="auth" type="checkbox"> ฉันเป็นเจ้าของเอกสารหรือได้รับอนุญาตให้แก้ไขบริเวณนี้</label>
+<div class="row"><button class="btn" id="batch" disabled>ประมวลผลทั้งหมด · ZIP</button></div><div class="status" id="status"></div>
+</aside>
+<main class="card">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+<h3>02 / Preview & mask</h3>
+<div class="row" style="margin:0"><button class="btn alt" id="brush" disabled>เปิดแปรง</button><button class="btn alt" id="clearMask" disabled>ล้างพื้นที่</button><button class="btn" id="process" disabled>ประมวลผลไฟล์นี้</button></div>
+</div>
+<div class="muted" style="font-size:12px;margin:0 0 8px">เปิดแปรงแล้วลากนิ้วหรือเมาส์เฉพาะบริเวณที่ได้รับอนุญาตให้แก้ไข พื้นที่สีแดงคือส่วนที่เลือก</div>
+<div class="pager"><button class="btn alt" id="prev" disabled>หน้าก่อน</button><span id="pageLabel" class="muted">หน้า - / -</span><button class="btn alt" id="next" disabled>หน้าถัดไป</button></div>
+<div class="stage" id="stage"><div class="muted" id="placeholder">อัปโหลด PDF หรือรูปภาพเพื่อเริ่มต้น</div><canvas id="canvas" hidden></canvas></div>
+<div class="status" id="hint">ยังไม่ได้เลือกไฟล์</div>
+</main></div></div>
+<script>
+const $=id=>document.getElementById(id);
+let chosen=[],active=0,img=null,pdfDoc=null,pageNo=1,pageCount=1,mask=null,painting=false,brushOn=false,ctx=null,mctx=null,sourceCanvas=null;
+function status(t){$('status').textContent=t}function hint(t){$('hint').textContent=t}
+if(window.pdfjsLib){pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';}
+$('drop').onclick=()=>$('files').click();
+$('files').onchange=e=>loadFiles(e.target.files);
+function loadFiles(fs){
+ chosen=Array.from(fs);active=0;
+ $('list').innerHTML=chosen.map((f,i)=>`<div class="f" data-i="${i}">${i+1}. ${f.name} · ${(f.size/1024).toFixed(0)} KB</div>`).join('');
+ $('batch').disabled=!chosen.length;$('process').disabled=true;preview();status(`เพิ่ม ${chosen.length} ไฟล์แล้ว`);
+}
+$('list').onclick=e=>{let el=e.target.closest('[data-i]');if(el){active=+el.dataset.i;preview()}};
+function resetPreview(){
+ $('canvas').hidden=true;$('placeholder').hidden=false;$('prev').disabled=true;$('next').disabled=true;
+ $('pageLabel').textContent='หน้า - / -';mask=null;img=null;pdfDoc=null;sourceCanvas=null;
+ $('brush').disabled=$('clearMask').disabled=$('process').disabled=true;
+}
+function initMask(w,h){
+ let c=document.createElement('canvas');c.width=w;c.height=h;
+ let x=c.getContext('2d');x.fillStyle='black';x.fillRect(0,0,w,h);mask=c;
+ mctx=x;ctx=$('canvas').getContext('2d');
+}
+function drawOverlay(){
+ if(!sourceCanvas||!mask)return;
+ let c=$('canvas');ctx.clearRect(0,0,c.width,c.height);ctx.drawImage(sourceCanvas,0,0,c.width,c.height);
+ let overlay=document.createElement('canvas');overlay.width=mask.width;overlay.height=mask.height;
+ let ox=overlay.getContext('2d');ox.drawImage(mask,0,0);ox.globalCompositeOperation='source-in';
+ ox.fillStyle='rgba(255,55,75,.55)';ox.fillRect(0,0,overlay.width,overlay.height);ctx.drawImage(overlay,0,0);
+}
+function activateCanvas(w,h){
+ let c=$('canvas');c.width=w;c.height=h;c.hidden=false;$('placeholder').hidden=true;
+ initMask(w,h);sourceCanvas=document.createElement('canvas');sourceCanvas.width=w;sourceCanvas.height=h;
+}
+async function preview(){
+ resetPreview();let f=chosen[active];if(!f)return;
+ try{
+  if(f.type==='application/pdf'||f.name.toLowerCase().endsWith('.pdf')){
+   if(!window.pdfjsLib)throw Error('โหลด PDF.js ไม่สำเร็จ กรุณารีเฟรชหน้าเว็บและลองใหม่');
+   let data=await f.arrayBuffer();pdfDoc=await pdfjsLib.getDocument({data}).promise;pageCount=pdfDoc.numPages;pageNo=1;
+   await renderPdfPage();$('prev').disabled=true;$('next').disabled=pageCount<=1;
+   hint(`แสดงตัวอย่าง PDF แล้ว · ${pageCount} หน้า · พื้นที่ที่เลือกใช้ตำแหน่งเดียวกันทุกหน้า`);
+  }else if(f.type.startsWith('image/')){
+   let url=URL.createObjectURL(f);img=new Image();
+   await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=reject;img.src=url});
+   let scale=Math.min(1,1200/img.width,900/img.height),w=Math.max(1,Math.round(img.width*scale)),h=Math.max(1,Math.round(img.height*scale));
+   activateCanvas(w,h);sourceCanvas.getContext('2d').drawImage(img,0,0,w,h);drawOverlay();URL.revokeObjectURL(url);
+   pageNo=1;pageCount=1;$('pageLabel').textContent='รูปภาพ';hint('ตัวอย่างพร้อมแล้ว · เปิดแปรงและระบายเฉพาะพื้นที่ที่ต้องการ');
+  }else{throw Error('ชนิดไฟล์นี้ยังไม่รองรับ')}
+  $('brush').disabled=$('clearMask').disabled=$('process').disabled=false;
+  $('pageLabel').textContent=`หน้า ${pageNo} / ${pageCount}`;
+  $('process').disabled=false;$('batch').disabled=false;
+ }catch(e){hint('แสดงตัวอย่างไม่สำเร็จ: '+e.message);status('Preview error: '+e.message)}
+}
+async function renderPdfPage(){
+ let page=await pdfDoc.getPage(pageNo),v=page.getViewport({scale:1});
+ let scale=Math.min(1.6,1200/v.width,900/v.height),vp=page.getViewport({scale});
+ let w=Math.round(vp.width),h=Math.round(vp.height);activateCanvas(w,h);
+ await page.render({canvasContext:sourceCanvas.getContext('2d'),viewport:vp}).promise;drawOverlay();
+ $('pageLabel').textContent=`หน้า ${pageNo} / ${pageCount}`;
+ $('prev').disabled=pageNo<=1;$('next').disabled=pageNo>=pageCount;
+}
+$('prev').onclick=async()=>{if(pdfDoc&&pageNo>1){pageNo--;await renderPdfPage()}};
+$('next').onclick=async()=>{if(pdfDoc&&pageNo<pageCount){pageNo++;await renderPdfPage()}};
+$('brush').onclick=()=>{brushOn=!brushOn;$('brush').textContent=brushOn?'ปิดแปรง':'เปิดแปรง';hint(brushOn?'ลากนิ้วหรือเมาส์เฉพาะบริเวณที่ต้องการ':'ปิดโหมดแปรงแล้ว')};
+function point(e){let r=$('canvas').getBoundingClientRect();return{x:(e.clientX-r.left)*$('canvas').width/r.width,y:(e.clientY-r.top)*$('canvas').height/r.height}}
+$('canvas').onpointerdown=e=>{
+ if(!brushOn||!mask)return;painting=true;$('canvas').setPointerCapture(e.pointerId);
+ let p=point(e);mctx.beginPath();mctx.moveTo(p.x,p.y);mctx.lineTo(p.x+.1,p.y+.1);
+ mctx.strokeStyle='white';mctx.lineWidth=Math.max(12,Math.min(34,$('canvas').width*.025));mctx.lineCap='round';mctx.lineJoin='round';mctx.stroke();drawOverlay();
+};
+$('canvas').onpointermove=e=>{if(!painting)return;let p=point(e);mctx.lineTo(p.x,p.y);mctx.stroke();drawOverlay()};
+$('canvas').onpointerup=$('canvas').onpointercancel=()=>{painting=false};
+$('clearMask').onclick=()=>{if(!mask)return;mctx.fillStyle='black';mctx.fillRect(0,0,mask.width,mask.height);drawOverlay();hint('ล้างพื้นที่เลือกแล้ว')};
+function blob(c){return new Promise((resolve,reject)=>c.toBlob(b=>b?resolve(b):reject(Error('สร้าง Mask ไม่สำเร็จ')),'image/png'))}
+async function maskBlob(){if(!mask)throw Error('กรุณาเลือกไฟล์ก่อน');let d=mctx.getImageData(0,0,mask.width,mask.height).data,has=false;for(let i=0;i<d.length;i+=4){if(d[i]>20){has=true;break}}if(!has)throw Error('กรุณาเปิดแปรงแล้วระบายเลือกพื้นที่ก่อน');return await blob(mask)}
+async function sendBatch(files){let fd=new FormData();for(let f of files)fd.append('files',f);fd.append('mask',await maskBlob());fd.append('authorized','yes');let res=await fetch('/batch',{method:'POST',body:fd});if(!res.ok)throw Error(await res.text());return res.blob()}
+$('batch').onclick=async()=>{if(!$('auth').checked){status('กรุณายืนยันสิทธิ์ในการแก้ไขเอกสารก่อน');return}try{status('กำลังประมวลผล...');let b=await sendBatch(chosen);save(b,'exam_cleaner_results.zip');status('เสร็จแล้ว · ดาวน์โหลด ZIP เรียบร้อย')}catch(e){status('เกิดข้อผิดพลาด: '+e.message)}};
+$('process').onclick=async()=>{if(!$('auth').checked){status('กรุณายืนยันสิทธิ์ในการแก้ไขเอกสารก่อน');return}let f=chosen[active];if(!f)return;try{status('กำลังประมวลผล...');let fd=new FormData();fd.append('file',f);fd.append('mask',await maskBlob());fd.append('authorized','yes');let res=await fetch('/process',{method:'POST',body:fd});if(!res.ok)throw Error(await res.text());save(await res.blob(),'cleaned_'+f.name.replace(/\.[^.]+$/,'')+(f.type==='application/pdf'?'.pdf':'.png'));status('เสร็จแล้ว · ดาวน์โหลดไฟล์เรียบร้อย')}catch(e){status('เกิดข้อผิดพลาด: '+e.message)}};
+function save(b,n){let u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(u),3000)}
+$('auth').onchange=()=>{$('process').disabled=!chosen.length;$('batch').disabled=!chosen.length};
+</script></body></html>
